@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+import json, sys
 import joblib
 import numpy as np
 import pandas as pd
@@ -106,6 +107,33 @@ def save_performance_record(metrics: dict, csv_path: Path = metrics_path):
     record_df = pd.DataFrame([metrics])
     file_exists = csv_path.exists()
     record_df.to_csv(csv_path, mode="a", index=False, header=not file_exists)
+    
+
+def load_last_champion_metrics(path: Path) -> dict | None:
+    """Return the metrics of the last successful run, or None if unavailable."""
+    if not path.exists():
+        return None
+    try:
+        df = pd.read_csv(path)
+    except Exception as e:
+        print(f"[MODEL GATE] could not read history csv ({e}) — skipping comparison")
+        return None
+    if df.empty:
+        return None
+    last = df.iloc[-1].to_dict()
+    out = {}
+    for k in ("mape", "rmse", "r2"):
+        v = last.get(k)
+        if v is None:
+            return None
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            return None
+        if not np.isfinite(fv):
+            return None
+        out[k] = fv
+    return out
 
 
 def train_and_save_model():
@@ -134,6 +162,42 @@ def train_and_save_model():
     print(f"R2: {r2}")
     print(f"R2 Log: {r2_log}")
 
+    # ============================================================
+    # QUALITY GATE — fails the run (and CI) before anything is saved
+    # ============================================================
+    from src.quality_gate import compare_to_champion, validate_predictions
+
+    new_metrics = {
+        "mae": mae, "mape": mape, "mse": mse,
+        "rmse": rmse, "r2": r2, "r2_log": r2_log,
+    }
+
+    # (a) Prediction sanity — catches NaN, negatives, absurd outliers
+    errs = validate_predictions(pred)
+    if errs:
+        print("[MODEL GATE FAIL: predictions]")
+        for e in errs:
+            print(f"  - {e}")
+        sys.exit(1)
+
+    # (b) Regression vs last successful run
+    champ = load_last_champion_metrics(metrics_path)
+    if champ is None:
+        print("[MODEL GATE] no readable history row — skipping regression check")
+    else:
+        errs = compare_to_champion(new_metrics, champ)
+        if errs:
+            print("[MODEL GATE FAIL: regression vs champion]")
+            print(f"  champion: MAPE={champ['mape']:.4f}  RMSE={champ['rmse']:.0f}  R²={champ['r2']:.4f}")
+            print(f"  new     : MAPE={mape:.4f}  RMSE={rmse:.0f}  R²={r2:.4f}")
+            for e in errs:
+                print(f"  - {e}")
+            sys.exit(1)   # ← workflow fails, no model saved, no history row appended
+        print(f"[MODEL GATE PASS] MAPE {champ['mape']:.4f} → {mape:.4f}")
+    # ============================================================
+    # END QUALITY GATE
+    # ============================================================
+
     final_pipeline.fit(X, y_log)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,6 +216,8 @@ def train_and_save_model():
         "r2": r2,
         "r2_log": r2_log,
     }
+
+    
     save_performance_record(performance_record, metrics_path)
     print(f"Model performance appended to {metrics_path}")
 
