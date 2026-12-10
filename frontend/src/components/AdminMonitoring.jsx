@@ -4,7 +4,7 @@ import {
   ScatterChart, Scatter, ZAxis, ReferenceLine,
   BarChart, Bar, Cell,
 } from 'recharts';
-import './AdminMonitoring.css';
+import '../AdminMonitoring.css';
 
 const BASE = import.meta.env.BASE_URL;
 
