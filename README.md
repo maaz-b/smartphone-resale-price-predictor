@@ -112,25 +112,3 @@ jupyter notebook price_predictor_olx.ipynb
 
 Requires Python 3.12+, scikit-learn ≥ 1.3 (for TargetEncoder). All randomness seeded with random_state=42 — re-running end-to-end reproduces the reported metrics.
 
-
-## 9. Repository Structure
-.
-├── .github/workflows/retrain.yml      # Weekly retraining + quality gate
-├── data/
-│   ├── olx/                           # Scraped listings
-│   └── phone_specs_data/              # Spec database
-├── models/
-│   ├── latest_model.joblib            # Champion pipeline
-│   └── model_performance_history.csv  # Metric log
-├── src/
-│   ├── scrapper/                      # Scraper, normalizer, spec joiner
-│   ├── preprocessing/                 # Cleaning + feature engineering
-│   ├── training/train.py              # Training + gate
-│   └── quality_gate.py                # Gate logic
-├── price_predictor_olx.ipynb          # EDA + model comparison
-└── requirements.txt
-
-
-
-
-## 6. System Architecture
