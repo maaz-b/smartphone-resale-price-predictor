@@ -1,0 +1,50 @@
+[
+  {
+    "feature": "city",
+    "importance": 0.006394347344132208
+  },
+  {
+    "feature": "mah_per_inches",
+    "importance": 0.0076779748824779
+  },
+  {
+    "feature": "display_size_inches",
+    "importance": 0.008270682362697087
+  },
+  {
+    "feature": "make",
+    "importance": 0.009966804158297538
+  },
+  {
+    "feature": "condition",
+    "importance": 0.013049027365025482
+  },
+  {
+    "feature": "pta_approved",
+    "importance": 0.014529941864529458
+  },
+  {
+    "feature": "release_year",
+    "importance": 0.020445049967962592
+  },
+  {
+    "feature": "ram_capacity",
+    "importance": 0.027050860913531594
+  },
+  {
+    "feature": "display_width_px",
+    "importance": 0.029203595584348003
+  },
+  {
+    "feature": "storage_gb",
+    "importance": 0.036280662117676554
+  },
+  {
+    "feature": "display_height_px",
+    "importance": 0.0414301061016051
+  },
+  {
+    "feature": "chipset",
+    "importance": 0.4178957770897045
+  }
+]
