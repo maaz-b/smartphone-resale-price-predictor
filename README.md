@@ -2,7 +2,8 @@
 
 A machine-learning regression system that predicts the **asking price (PKR)** of a used or new smartphone listing on OLX Pakistan from its specifications, condition, and location.
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-gh--pages-blue?style=flat-square)](https://maaz-b.github.io/smartphone-resale-price-predictor/)
+[![Live Demo](https://img.shields.io/badge/Live_Predictor-gh--pages-blue?style=flat-square)](https://maaz-b.github.io/smartphone-resale-price-predictor/)
+[![Monitoring Dashboard](https://img.shields.io/badge/Monitoring_Dashboard-Live-success?style=flat-square)](https://maaz-b.github.io/smartphone-resale-price-predictor/admin-monitoring)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3+-F7931E?style=flat-square&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 
@@ -72,6 +73,8 @@ Pakistan's second-hand smartphone market has no reliable price reference. Seller
 
 Test MAPE (18.9%) matches CV (19.5%) — no overfitting. Random Forest chosen over XGBoost: identical accuracy, simpler to deploy.
 
+*(Note: The live monitoring dashboard reports MAPE 19.1% and R² 0.887. This is because the dashboard uses strict 5-fold CV on the full dataset, while the numbers above reflect the notebook's initial holdout test split.)*
+
 ## 5. Key Findings
 
 1. **Data quality mattered far more than model choice.** Removing scam ads improved every model by ~10 pp MAPE. Switching from linear to tree-based models gained only ~5 pp.
@@ -80,7 +83,27 @@ Test MAPE (18.9%) matches CV (19.5%) — no overfitting. Random Forest chosen ov
 4. **`pta_approved` correlates negatively (−0.16)** — a confounding artefact of brand/age, not a causal effect. Within a fixed model cohort, PTA approval is still positively priced.
 5. **Engineered `mah_per_inches`** (r = −0.20) captures phone tier better than either input alone.
 
-Scraper → Preprocessing → Training + Quality Gate → Frontend (GitHub Pages)
+
+## 6. System Architecture & MLOps
+
+The system is fully automated and observed, moving beyond a static notebook to a production-ready pipeline:
+
+```
+Scraper → Preprocessing → Training + Quality Gate → JSON Export → Frontend (GitHub Pages)
+```
+
+
+### 6.1 Automated Retraining & Quality Gates
+A **GitHub Actions workflow** retrains the model every Sunday at 00:00 UTC. Before promotion, two quality gates run to prevent silent regressions:
+- **Prediction-sanity gate:** Rejects models that output `NaN`, negative values, or absurdly out-of-range predictions.
+- **Regression gate:** Rejects models whose MAPE/RMSE regress by >10% vs. the last accepted champion, or whose R² falls below 0.40.
+
+A failed gate halts the workflow, leaving the production model untouched and the history log un-appended, ensuring the baseline never drifts downward on a bad week.
+
+### 6.2 Live Monitoring Dashboard
+- **Dashboard URL:** [https://maaz-b.github.io/smartphone-resale-price-predictor/admin-monitoring](https://maaz-b.github.io/smartphone-resale-price-predictor/admin-monitoring)
+- The training pipeline exports key metrics, residual distributions, and feature importances to static JSON files.
+- The React frontend fetches these files to render real-time charts (KPI cards, Prediction vs. Actual scatter, Error by Price Band, Residual Histogram, and Feature Importance).
 
 
 A **GitHub Actions workflow** retrains the model every Sunday. Before promotion, two quality gates run:
