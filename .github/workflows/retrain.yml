@@ -43,6 +43,10 @@ jobs:
         id: train
         run: python -m src.training.train
 
+      - name: Export monitoring data
+        if: success()
+        run: python -m src.monitoring.export_frontend
+
       - name: Commit updated model
         if: success()
         run: |
