@@ -8,6 +8,31 @@ import '../AdminMonitoring.css';
 
 const BASE = import.meta.env.BASE_URL;
 
+// Chart palette — matches the ResaleIQ dark theme
+const C = {
+  accent:   '#3dd6f5',   // cyan primary
+  positive: '#34d399',   // green
+  danger:   '#ff6b85',   // red
+  purple:   '#9b5cff',   // brand purple
+  gold:     '#f5c451',   // amber
+  text:     '#e6ebff',
+  muted:    '#9aa4c8',
+  grid:     'rgba(120, 140, 190, 0.15)',
+  panel:    '#0f1330',
+  border:   'rgba(120, 140, 190, 0.22)',
+};
+
+const tooltipStyle = {
+  background: 'rgba(15, 19, 48, 0.96)',
+  border: `1px solid ${C.border}`,
+  borderRadius: 10,
+  color: C.text,
+  fontSize: 13,
+  padding: '8px 12px',
+  boxShadow: '0 16px 40px -12px rgba(0, 0, 0, 0.8)',
+};
+const labelStyle = { color: C.muted, fontSize: 12, marginBottom: 4 };
+
 const loadJSON = (name) =>
   fetch(`${BASE}data/${name}`).then((r) => {
     if (!r.ok) throw new Error(`Failed to load ${name}: ${r.status}`);
@@ -26,12 +51,12 @@ function KpiCard({ label, value, sublabel, tone = 'neutral' }) {
 
 function ChartCard({ title, subtitle, children, height = 320 }) {
   return (
-    <div className="chart-card">
+    <div className="card chart-card">
       <div className="chart-header">
         <h3>{title}</h3>
         {subtitle && <p className="chart-subtitle">{subtitle}</p>}
       </div>
-      <div style={{ width: '100%', height }}>
+      <div className="chart-body" style={{ height }}>
         <ResponsiveContainer>{children}</ResponsiveContainer>
       </div>
     </div>
@@ -41,23 +66,32 @@ function ChartCard({ title, subtitle, children, height = 320 }) {
 const formatPKR = (v) =>
   `₨ ${Number(v).toLocaleString('en-PK', { maximumFractionDigits: 0 })}`;
 
-export default function AdminMonitoring() {
+export default function AdminMonitoring({ onBack }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       loadJSON('history.json'),
       loadJSON('latest_metrics.json'),
       loadJSON('pred_vs_actual.json'),
       loadJSON('residuals.json'),
       loadJSON('error_by_band.json'),
       loadJSON('feature_importance.json'),
-    ])
-      .then(([history, latest, predVsActual, residuals, errByBand, featImp]) =>
-        setData({ history, latest, predVsActual, residuals, errByBand, featImp }),
-      )
-      .catch((e) => setError(e.message));
+    ]).then((results) => {
+      const get = (i, fb) => (results[i].status === 'fulfilled' ? results[i].value : fb);
+      setData({
+        history:      get(0, []),
+        latest:       get(1, {}),
+        predVsActual: get(2, []),
+        residuals:    get(3, []),
+        errByBand:    get(4, []),
+        featImp:      get(5, []),
+      });
+      // surface the first failure (if any) as a soft banner, not a hard error
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) setError(failed.reason?.message || 'Some data failed to load');
+    });
   }, []);
 
   const historyChartData = useMemo(() => {
@@ -69,124 +103,168 @@ export default function AdminMonitoring() {
     }));
   }, [data]);
 
-  if (error) return <div className="admin-monitoring"><p className="error">Error: {error}</p></div>;
-  if (!data) return <div className="admin-monitoring"><p>Loading monitoring data…</p></div>;
+  if (!data) {
+    return (
+      <div className="screen">
+        <div className="backdrop backdrop-form" />
+        <div className="container mon-page">
+          <p className="mon-loading">Loading monitoring data…</p>
+        </div>
+      </div>
+    );
+  }
 
   const { latest, predVsActual, residuals, errByBand, featImp } = data;
 
   return (
-    <div className="admin-monitoring">
-      <header className="mon-header">
-        <h1>Model Monitoring</h1>
-        <p>Live performance of the production price-prediction model, updated every automated retraining run.</p>
-        {latest?.saved_at_utc && (
-          <p className="mon-meta">
-            Last trained: {String(latest.saved_at_utc).slice(0, 19)} UTC
-            &nbsp;·&nbsp; Training samples: {latest.n_samples ?? '—'}
-          </p>
-        )}
-      </header>
+    <div className="screen">
+      <div className="backdrop backdrop-form" />
 
-      <section className="kpi-grid">
-        <KpiCard label="MAPE" value={`${(Number(latest.mape) * 100).toFixed(1)}%`}
-                 sublabel="Mean absolute % error"
-                 tone={Number(latest.mape) < 0.20 ? 'good' : 'warn'} />
-        <KpiCard label="MAE" value={formatPKR(latest.mae)} sublabel="Mean absolute error" />
-        <KpiCard label="R²" value={Number(latest.r2).toFixed(3)}
-                 sublabel="Coefficient of determination"
-                 tone={Number(latest.r2) > 0.85 ? 'good' : 'warn'} />
-        <KpiCard label="RMSE" value={formatPKR(latest.rmse)} sublabel="Root mean squared error" />
-      </section>
+      <div className="container mon-page">
+        <header className="header mon-nav">
+          <button className="logo" onClick={onBack} type="button">
+            <span className="logo-mark" />
+            Resale<span className="logo-accent">IQ</span>
+          </button>
+          <button className="btn2 mon-back" onClick={onBack} type="button">
+            ← Back
+          </button>
+        </header>
 
-      <ChartCard title="Performance across retraining runs"
-                 subtitle="MAPE (left axis) and R² (right axis) since project inception."
-                 height={340}>
-        <LineChart data={historyChartData} margin={{ top: 10, right: 40, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-          <XAxis dataKey="run" label={{ value: 'Run #', position: 'insideBottom', offset: -4 }} />
-          <YAxis yAxisId="left" label={{ value: 'MAPE (%)', angle: -90, position: 'insideLeft' }} />
-          <YAxis yAxisId="right" orientation="right" domain={[0, 1]}
-                 label={{ value: 'R²', angle: 90, position: 'insideRight' }} />
-          <Tooltip formatter={(v, name) => name === 'MAPE (%)' ? `${v.toFixed(2)}%` : Number(v).toFixed(3)} />
-          <Legend />
-          <Line yAxisId="left" type="monotone" dataKey="mape" name="MAPE (%)"
-                stroke="#2563eb" strokeWidth={2.5} dot={{ r: 4 }} />
-          <Line yAxisId="right" type="monotone" dataKey="r2" name="R²"
-                stroke="#16a34a" strokeWidth={2.5} strokeDasharray="5 4" dot={{ r: 3 }} />
-        </LineChart>
-      </ChartCard>
+        <div className="mon-inner">
+          <div className="page-head">
+            <h1 className="page-title">Model Monitoring</h1>
+            <p className="page-lead">
+              Live performance of the production price-prediction model, updated every automated retraining run.
+            </p>
+            {latest?.saved_at_utc && (
+              <p className="mon-meta">
+                Last trained: {String(latest.saved_at_utc).slice(0, 19)} UTC
+                &nbsp;·&nbsp; Training samples: {latest.n_samples ?? '—'}
+              </p>
+            )}
+          </div>
 
-      <ChartCard title="Predicted vs. actual price"
-                 subtitle="Hold-out sample (500 listings). Points on the dashed line are perfect predictions."
-                 height={420}>
-        <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-          <XAxis type="number" dataKey="actual" name="Actual (PKR)" scale="log"
-                 domain={['auto', 'auto']} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                 label={{ value: 'Actual price (PKR, log)', position: 'insideBottom', offset: -10 }} />
-          <YAxis type="number" dataKey="predicted" name="Predicted (PKR)" scale="log"
-                 domain={['auto', 'auto']} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                 label={{ value: 'Predicted (PKR, log)', angle: -90, position: 'insideLeft' }} />
-          <ZAxis range={[30, 30]} />
-          <Tooltip formatter={(v, n) => [formatPKR(v), n]} />
-          <Scatter data={predVsActual} fill="#2563eb" fillOpacity={0.4} />
-          <ReferenceLine segment={[{ x: 5000, y: 5000 }, { x: 500000, y: 500000 }]}
-                         stroke="#111827" strokeDasharray="5 4" />
-        </ScatterChart>
-      </ChartCard>
+          {error && (
+            <div className="mon-warn">
+              ⚠ {error} — showing what loaded.
+            </div>
+          )}
 
-      <div className="two-col">
-        <ChartCard title="Error by price band"
-                   subtitle="Absolute percentage error across quintiles.">
-          <BarChart data={errByBand}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-            <XAxis dataKey="band" tick={{ fontSize: 11 }} />
-            <YAxis tickFormatter={(v) => `${v.toFixed(0)}%`} />
-            <Tooltip formatter={(v) => `${v.toFixed(1)}%`} />
-            <Legend />
-            <Bar dataKey="median" name="Median APE" fill="#2563eb" />
-            <Bar dataKey="mean" name="Mean APE" fill="#f59e0b" />
-          </BarChart>
-        </ChartCard>
+          <section className="kpi-grid">
+            <KpiCard label="MAPE" value={`${(Number(latest.mape) * 100).toFixed(1)}%`}
+                     sublabel="Mean absolute % error"
+                     tone={Number(latest.mape) < 0.20 ? 'good' : 'warn'} />
+            <KpiCard label="MAE" value={formatPKR(latest.mae)} sublabel="Mean absolute error" />
+            <KpiCard label="R²" value={Number(latest.r2).toFixed(3)}
+                     sublabel="Coefficient of determination"
+                     tone={Number(latest.r2) > 0.85 ? 'good' : 'warn'} />
+            <KpiCard label="RMSE" value={formatPKR(latest.rmse)} sublabel="Root mean squared error" />
+          </section>
 
-        <ChartCard title="Residual distribution"
-                   subtitle="Positive = overpredicted, negative = underpredicted.">
-          <BarChart data={residuals}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-            <XAxis dataKey="bin" tickFormatter={(v) => `${v.toFixed(0)}%`}
-                   interval={Math.ceil(residuals.length / 8)} />
-            <YAxis />
-            <Tooltip formatter={(v) => [`${v} listings`, 'Count']}
-                     labelFormatter={(v) => `Residual ≈ ${Number(v).toFixed(1)}%`} />
-            <ReferenceLine x={0} stroke="#111827" strokeDasharray="3 3" />
-            <Bar dataKey="count">
-              {residuals.map((r, i) => (
-                <Cell key={i} fill={r.bin >= 0 ? '#dc2626' : '#2563eb'} fillOpacity={0.75} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ChartCard>
+          <ChartCard title="Performance across retraining runs"
+                     subtitle="MAPE (left axis) and R² (right axis) since project inception."
+                     height={340}>
+            <LineChart data={historyChartData} margin={{ top: 10, right: 40, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={C.grid} />
+              <XAxis dataKey="run" stroke={C.muted}
+                     label={{ value: 'Run #', position: 'insideBottom', offset: -4, fill: C.muted }} />
+              <YAxis yAxisId="left" stroke={C.muted}
+                     label={{ value: 'MAPE (%)', angle: -90, position: 'insideLeft', fill: C.muted }} />
+              <YAxis yAxisId="right" orientation="right" domain={[0, 1]} stroke={C.muted}
+                     label={{ value: 'R²', angle: 90, position: 'insideRight', fill: C.muted }} />
+              <Tooltip contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={{ color: C.text }}
+                       formatter={(v, name) => name === 'MAPE (%)' ? `${v.toFixed(2)}%` : Number(v).toFixed(3)} />
+              <Legend wrapperStyle={{ color: C.text, fontSize: 13 }} />
+              <Line yAxisId="left" type="monotone" dataKey="mape" name="MAPE (%)"
+                    stroke={C.accent} strokeWidth={2.5} dot={{ r: 4, fill: C.accent }} />
+              <Line yAxisId="right" type="monotone" dataKey="r2" name="R²"
+                    stroke={C.positive} strokeWidth={2.5} strokeDasharray="5 4"
+                    dot={{ r: 3, fill: C.positive }} />
+            </LineChart>
+          </ChartCard>
+
+          <ChartCard title="Predicted vs. actual price"
+                     subtitle="Hold-out sample (500 listings). Points on the dashed line are perfect predictions."
+                     height={420}>
+            <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 10 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={C.grid} />
+              <XAxis type="number" dataKey="actual" name="Actual (PKR)" scale="log"
+                     domain={['auto', 'auto']} stroke={C.muted}
+                     tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                     label={{ value: 'Actual price (PKR, log)', position: 'insideBottom', offset: -10, fill: C.muted }} />
+              <YAxis type="number" dataKey="predicted" name="Predicted (PKR)" scale="log"
+                     domain={['auto', 'auto']} stroke={C.muted}
+                     tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                     label={{ value: 'Predicted (PKR, log)', angle: -90, position: 'insideLeft', fill: C.muted }} />
+              <ZAxis range={[30, 30]} />
+              <Tooltip contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={{ color: C.text }}
+                       formatter={(v, n) => [formatPKR(v), n]} />
+              <Scatter data={predVsActual} fill={C.accent} fillOpacity={0.45} />
+              <ReferenceLine segment={[{ x: 5000, y: 5000 }, { x: 500000, y: 500000 }]}
+                             stroke={C.muted} strokeDasharray="5 4" />
+            </ScatterChart>
+          </ChartCard>
+
+          <div className="two-col">
+            <ChartCard title="Error by price band"
+                       subtitle="Absolute percentage error across quintiles.">
+              <BarChart data={errByBand}>
+                <CartesianGrid strokeDasharray="3 3" stroke={C.grid} />
+                <XAxis dataKey="band" tick={{ fontSize: 11, fill: C.muted }} stroke={C.muted} />
+                <YAxis stroke={C.muted} tickFormatter={(v) => `${v.toFixed(0)}%`} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={{ color: C.text }}
+                         formatter={(v) => `${v.toFixed(1)}%`} />
+                <Legend wrapperStyle={{ color: C.text, fontSize: 13 }} />
+                <Bar dataKey="median" name="Median APE" fill={C.accent} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="mean"   name="Mean APE"   fill={C.gold}   radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ChartCard>
+
+            <ChartCard title="Residual distribution"
+                       subtitle="Positive = overpredicted, negative = underpredicted.">
+              <BarChart data={residuals}>
+                <CartesianGrid strokeDasharray="3 3" stroke={C.grid} />
+                <XAxis dataKey="bin" stroke={C.muted}
+                       tickFormatter={(v) => `${v.toFixed(0)}%`}
+                       interval={Math.ceil(residuals.length / 8)} />
+                <YAxis stroke={C.muted} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={{ color: C.text }}
+                         formatter={(v) => [`${v} listings`, 'Count']}
+                         labelFormatter={(v) => `Residual ≈ ${Number(v).toFixed(1)}%`} />
+                <ReferenceLine x={0} stroke={C.muted} strokeDasharray="3 3" />
+                <Bar dataKey="count">
+                  {residuals.map((r, i) => (
+                    <Cell key={i} fill={r.bin >= 0 ? C.danger : C.accent} fillOpacity={0.8} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ChartCard>
+          </div>
+
+          <ChartCard title="Feature importance"
+                     subtitle="Permutation importance on the hold-out set."
+                     height={420}>
+            <BarChart data={featImp} layout="vertical"
+                      margin={{ top: 10, right: 40, left: 100, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={C.grid} horizontal={false} />
+              <XAxis type="number" stroke={C.muted} />
+              <YAxis type="category" dataKey="feature" width={90}
+                     tick={{ fontSize: 12, fill: C.muted }} stroke={C.muted} />
+              <Tooltip contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={{ color: C.text }}
+                       formatter={(v) => v.toFixed(4)} />
+              <Bar dataKey="importance" fill={C.purple} radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ChartCard>
+
+          <footer className="mon-footer">
+            <p>
+              Source: <code>public/data/*.json</code>, refreshed by the weekly retraining
+              workflow. Charts render from pre-computed exports — no live inference.
+            </p>
+          </footer>
+        </div>
       </div>
-
-      <ChartCard title="Feature importance"
-                 subtitle="Permutation importance on the hold-out set."
-                 height={420}>
-        <BarChart data={featImp} layout="vertical"
-                  margin={{ top: 10, right: 40, left: 100, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
-          <XAxis type="number" />
-          <YAxis type="category" dataKey="feature" width={90} tick={{ fontSize: 12 }} />
-          <Tooltip formatter={(v) => v.toFixed(4)} />
-          <Bar dataKey="importance" fill="#7c3aed" radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ChartCard>
-
-      <footer className="mon-footer">
-        <p>
-          Source: <code>public/data/*.json</code>, refreshed by the weekly retraining
-          workflow. Charts render from pre-computed exports — no live inference.
-        </p>
-      </footer>
     </div>
   );
 }
