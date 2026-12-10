@@ -1,12 +1,13 @@
 name: Deploy frontend to GitHub Pages
 
-# Only runs when the frontend changes. Does not touch the model,
+# Only runs when the frontend or its dropdown values change. Does not touch the model,
 # data or the retrain pipeline.
 on:
   push:
     branches: [main]
     paths:
       - "frontend/**"
+      - "models/feature_options.json"
       - ".github/workflows/deploy-frontend.yml"
   workflow_dispatch:
 

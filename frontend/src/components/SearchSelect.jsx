@@ -1,10 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
-const MAX_RESULTS = 60
-
-// Searchable combobox: brand's common chipsets first, then everything else.
-// Free text is allowed, since a phone may have a chipset we have not seen.
-export default function ChipsetSelect({ value, onChange, brandChipsets, allChipsets, brandLabel }) {
+// Searchable dropdown for long lists (chipset, OS). Only values from `options`
+// can be chosen; `priority` items (e.g. common for the chosen brand) are shown first.
+export default function SearchSelect({
+  value,
+  onChange,
+  options,
+  priority = [],
+  priorityLabel,
+  placeholder = 'Search',
+  ariaLabel,
+}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -14,15 +20,15 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const match = (c) => !q || c.toLowerCase().includes(q)
-    const top = brandChipsets.filter(match)
+    const match = (o) => !q || o.toLowerCase().includes(q)
+    const top = priority.filter(match)
     const topSet = new Set(top)
-    const rest = allChipsets.filter((c) => !topSet.has(c) && match(c)).slice(0, MAX_RESULTS)
+    const rest = options.filter((o) => !topSet.has(o) && match(o))
     return [
-      { label: `Common for ${brandLabel}`, items: top },
-      { label: q ? 'Other matches' : 'All chipsets', items: rest },
+      { label: priorityLabel, items: top },
+      { label: q ? 'Other matches' : 'All', items: rest },
     ].filter((g) => g.items.length)
-  }, [query, brandChipsets, allChipsets, brandLabel])
+  }, [query, priority, options, priorityLabel])
 
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups])
 
@@ -48,8 +54,8 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
     setOpen(true)
   }
 
-  const pick = (chip) => {
-    onChange(chip)
+  const pick = (item) => {
+    onChange(item)
     setOpen(false)
     setQuery('')
   }
@@ -70,8 +76,7 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (flat[active]) pick(flat[active])
-      else if (query.trim()) pick(query.trim())
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
       setOpen(false)
     }
   }
@@ -82,12 +87,13 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
     <div className={`combo ${open ? 'open' : ''}`} ref={wrapRef}>
       <input
         role="combobox"
+        aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={open && flat[active] ? `${listId}-${active}` : undefined}
         value={open ? query : value}
-        placeholder={open ? value || 'Search chipsets' : 'Select a chipset'}
+        placeholder={open ? value || placeholder : placeholder}
         onFocus={openList}
         onClick={() => !open && openList()}
         onChange={(e) => {
@@ -95,12 +101,9 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
           setActive(0)
           if (!open) setOpen(true)
         }}
-        onBlur={() => {
-          // Typed a chipset that isn't in the list: keep it.
-          if (query.trim() && !flat.length) onChange(query.trim())
-        }}
         onKeyDown={onKeyDown}
-        required={!value}
+        autoComplete="off"
+        spellCheck={false}
       />
       <span className="combo-caret" aria-hidden="true" />
 
@@ -109,33 +112,29 @@ export default function ChipsetSelect({ value, onChange, brandChipsets, allChips
           {groups.map((g) => (
             <div key={g.label} role="group" aria-label={g.label}>
               <div className="combo-group">{g.label}</div>
-              {g.items.map((chip) => {
+              {g.items.map((item) => {
                 index += 1
                 const i = index
                 return (
                   <div
-                    key={chip}
+                    key={item}
                     id={`${listId}-${i}`}
                     data-index={i}
                     role="option"
-                    aria-selected={chip === value}
-                    className={`combo-option ${i === active ? 'active' : ''} ${chip === value ? 'selected' : ''}`}
+                    aria-selected={item === value}
+                    className={`combo-option ${i === active ? 'active' : ''} ${item === value ? 'selected' : ''}`}
                     onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => pick(chip)}
+                    onClick={() => pick(item)}
                     onPointerEnter={() => setActive(i)}
                   >
-                    {chip}
-                    {chip === value && <span className="combo-check" aria-hidden="true">✓</span>}
+                    {item}
+                    {item === value && <span className="combo-check" aria-hidden="true">✓</span>}
                   </div>
                 )
               })}
             </div>
           ))}
-          {!flat.length && (
-            <div className="combo-empty">
-              No match. Press Enter to use “{query.trim()}”.
-            </div>
-          )}
+          {!flat.length && <div className="combo-empty">No match for “{query.trim()}”.</div>}
         </div>
       )}
     </div>

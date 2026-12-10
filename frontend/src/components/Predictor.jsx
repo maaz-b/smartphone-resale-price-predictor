@@ -1,26 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
 import { checkHealth, predictPrice } from '../api'
-import options from '../options.json'
+// Dropdown values come straight from the backend repo (models/feature_options.json,
+// written by unique_feature_extractor.py), so they stay in sync with the data.
+import featureOptions from '../../../models/feature_options.json'
+import brandHints from '../brandHints.json'
 import Backdrop from './Backdrop'
-import ChipsetSelect from './ChipsetSelect'
 import Logo from './Logo'
+import SearchSelect from './SearchSelect'
 
-const OS_FAMILIES = ['Android', 'iOS', 'iPadOS', 'HarmonyOS', 'Tizen']
-const RAM_OPTIONS = [1, 2, 3, 4, 6, 8, 12, 16, 18, 24]
-const STORAGE_OPTIONS = [32, 64, 128, 256, 512, 1024]
-const CURRENT_YEAR = new Date().getFullYear()
+const opt = (key) => featureOptions[key].values
+const asText = (key) => opt(key).map(String)
+
+const MAKES = opt('make')
+const CONDITIONS = opt('condition')
+const CITIES = opt('city')
+const CHIPSETS = opt('chipset')
+const OS_LIST = opt('os_family')
+const STORAGE = asText('storage_gb')
+const RAM = opt('ram_capacity')
+const YEARS = asText('release_year')
+const CAMERAS = asText('main_camera_mp')
+const SCREENS = asText('display_size_inches')
+
+const pickDefault = (list, preferred) => (list.includes(preferred) ? preferred : list[0])
 
 const INITIAL = {
-  make: 'samsung',
-  chipset: 'Exynos 1380',
-  os_family: 'Android',
-  release_year: '2024',
-  condition: 'used',
-  storage_gb: '128',
-  ram_capacity: '8',
-  main_camera_mp: '50',
+  make: pickDefault(MAKES, 'samsung'),
+  chipset: pickDefault(CHIPSETS, brandHints.chipsetsByMake.samsung?.[0]),
+  os_family: pickDefault(OS_LIST, brandHints.osByMake.samsung),
+  release_year: pickDefault(YEARS, '2024'),
+  condition: pickDefault(CONDITIONS, 'used'),
+  storage_gb: pickDefault(STORAGE, '128'),
+  ram_capacity: pickDefault(RAM, '8GB'),
+  main_camera_mp: pickDefault(CAMERAS, '50'),
   battery_mah: '5000',
-  display_size_inches: '6.5',
+  display_size_inches: pickDefault(SCREENS, '6.5'),
   display_width_px: '1080',
   display_height_px: '2340',
   city: 'Karachi',
@@ -30,9 +44,21 @@ const INITIAL = {
 }
 
 const NUMBER_FIELDS = [
-  'release_year', 'storage_gb', 'ram_capacity', 'main_camera_mp',
+  'release_year', 'storage_gb', 'main_camera_mp',
   'battery_mah', 'display_size_inches', 'display_width_px', 'display_height_px',
 ]
+
+// The dropdowns show raw listing values; the model was trained on cleaned ones
+// (src/preprocessing/cleaner.py). These two functions apply the same cleaning.
+
+// "8GB" → 8, "8/12GB" → 8 (cleaner drops the "/12" part), "12-18GB" → 12.
+const ramToNumber = (ram) => Number(ram.replace(/GB/i, '').split(/[/-]/)[0])
+
+// The model only knows "ios" and "android": anything containing "ios" is iOS.
+const osToFamily = (os) => (os.toLowerCase().includes('ios') ? 'ios' : 'android')
+
+const storageLabel = (s) => (Number(s) >= 1024 ? '1 TB' : `${s} GB`)
+const ramLabel = (r) => r.replace(/GB$/i, ' GB')
 
 // Short minimum so the "estimating" state never flashes for a split second.
 const MIN_WAIT_MS = 900
@@ -45,13 +71,14 @@ const pkr = (n) => Math.round(n).toLocaleString('en-PK')
 function buildPayload(form) {
   const payload = { ...form }
   for (const key of NUMBER_FIELDS) payload[key] = Number(form[key])
+  payload.ram_capacity = ramToNumber(form.ram_capacity)
+  payload.os_family = osToFamily(form.os_family)
   // Not a form field: derived from battery and screen size.
   payload.mah_per_inches =
     Math.round((payload.battery_mah / payload.display_size_inches) * 10) / 10
   payload.pta_approved = form.pta_approved ? 1 : 0
   payload.is_jv = form.is_jv ? 1 : 0
   payload.hardware_repaired = form.hardware_repaired ? 1 : 0
-  payload.chipset = form.chipset.trim()
   return payload
 }
 
@@ -273,11 +300,11 @@ export default function Predictor({ onBack }) {
   const setMake = (e) => {
     const make = e.target.value
     setForm((f) => {
-      const brandChips = options.chipsetsByMake[make] ?? []
+      const brandChips = brandHints.chipsetsByMake[make] ?? []
       return {
         ...f,
         make,
-        os_family: options.osByMake[make] ?? f.os_family,
+        os_family: brandHints.osByMake[make] ?? f.os_family,
         chipset: brandChips.includes(f.chipset) ? f.chipset : brandChips[0] ?? f.chipset,
       }
     })
@@ -337,39 +364,48 @@ export default function Predictor({ onBack }) {
                 <div className="grid">
                   <Field label="Brand">
                     <select ref={brandRef} value={form.make} onChange={setMake} required>
-                      {options.makes.map((m) => (
+                      {MAKES.map((m) => (
                         <option key={m} value={m}>{prettify(m)}</option>
                       ))}
                     </select>
                   </Field>
-                  <Field label="Operating system">
-                    <select value={form.os_family} onChange={set('os_family')} required>
-                      {OS_FAMILIES.map((o) => <option key={o}>{o}</option>)}
-                    </select>
+                  <Field label="Operating system" hint="Type to search" asDiv>
+                    <SearchSelect
+                      ariaLabel="Operating system"
+                      value={form.os_family}
+                      onChange={(os_family) => setForm((f) => ({ ...f, os_family }))}
+                      options={OS_LIST}
+                      priority={OS_LIST.filter((o) => o === brandHints.osByMake[form.make])}
+                      priorityLabel={`Common for ${prettify(form.make)}`}
+                      placeholder="Search OS versions"
+                    />
                   </Field>
                   <Field label="Chipset" hint="Type to search" asDiv>
-                    <ChipsetSelect
+                    <SearchSelect
+                      ariaLabel="Chipset"
                       value={form.chipset}
                       onChange={(chipset) => setForm((f) => ({ ...f, chipset }))}
-                      brandChipsets={options.chipsetsByMake[form.make] ?? []}
-                      allChipsets={options.chipsets}
-                      brandLabel={prettify(form.make)}
+                      options={CHIPSETS}
+                      priority={brandHints.chipsetsByMake[form.make] ?? []}
+                      priorityLabel={`Common for ${prettify(form.make)}`}
+                      placeholder="Search chipsets"
                     />
                   </Field>
                   <Field label="Release year">
-                    <input type="number" min="2010" max={CURRENT_YEAR} step="1"
-                      value={form.release_year} onChange={set('release_year')} required />
+                    <select value={form.release_year} onChange={set('release_year')} required>
+                      {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
                   </Field>
                   <Field label="Condition">
                     <select value={form.condition} onChange={set('condition')} required>
-                      {options.conditions.map((c) => (
+                      {CONDITIONS.map((c) => (
                         <option key={c} value={c}>{prettify(c)}</option>
                       ))}
                     </select>
                   </Field>
                   <Field label="City">
                     <select value={form.city} onChange={set('city')} required>
-                      {options.cities.map((c) => <option key={c}>{c}</option>)}
+                      {CITIES.map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </Field>
                 </div>
@@ -382,27 +418,27 @@ export default function Predictor({ onBack }) {
                 <div className="grid">
                   <Field label="Storage">
                     <select value={form.storage_gb} onChange={set('storage_gb')} required>
-                      {STORAGE_OPTIONS.map((s) => (
-                        <option key={s} value={s}>{s >= 1024 ? '1 TB' : `${s} GB`}</option>
-                      ))}
+                      {STORAGE.map((s) => <option key={s} value={s}>{storageLabel(s)}</option>)}
                     </select>
                   </Field>
                   <Field label="RAM">
                     <select value={form.ram_capacity} onChange={set('ram_capacity')} required>
-                      {RAM_OPTIONS.map((r) => <option key={r} value={r}>{r} GB</option>)}
+                      {RAM.map((r) => <option key={r} value={r}>{ramLabel(r)}</option>)}
                     </select>
                   </Field>
                   <Field label="Main camera (MP)">
-                    <input type="number" min="1" max="300" step="any"
-                      value={form.main_camera_mp} onChange={set('main_camera_mp')} required />
+                    <select value={form.main_camera_mp} onChange={set('main_camera_mp')} required>
+                      {CAMERAS.map((c) => <option key={c} value={c}>{c} MP</option>)}
+                    </select>
                   </Field>
                   <Field label="Battery (mAh)">
                     <input type="number" min="500" max="15000" step="1"
                       value={form.battery_mah} onChange={set('battery_mah')} required />
                   </Field>
                   <Field label="Screen size (inches)">
-                    <input type="number" min="2" max="15" step="0.01"
-                      value={form.display_size_inches} onChange={set('display_size_inches')} required />
+                    <select value={form.display_size_inches} onChange={set('display_size_inches')} required>
+                      {SCREENS.map((d) => <option key={d} value={d}>{d}″</option>)}
+                    </select>
                   </Field>
                   <Field label="Resolution (px)" hint="Width × height" asDiv>
                     <div className="pair">
