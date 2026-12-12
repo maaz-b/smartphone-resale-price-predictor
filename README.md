@@ -1,22 +1,18 @@
 # Smartphone Resale Price Predictor (Pakistan, OLX)
 
 [![Live Demo](https://img.shields.io/badge/Live_Predictor-gh--pages-blue?style=flat-square)](https://maaz-b.github.io/smartphone-resale-price-predictor/)
-[![Monitoring Dashboard](https://img.shields.io/badge/Monitoring_Dashboard-Live-success?style=flat-square)](https://maaz-b.github.io/smartphone-resale-price-predictor/admin-monitoring)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3+-F7931E?style=flat-square&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-Frontend-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Container-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Weekly_Retrain-2088FF?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/features/actions)
-![Model](https://img.shields.io/badge/Model-Random_Forest-228B22?style=flat-square)
-![MAPE](https://img.shields.io/badge/MAPE-18.9%25-informational?style=flat-square)
-![R2](https://img.shields.io/badge/R%C2%B2-0.892-informational?style=flat-square)
 
 Used phone prices in Pakistan are all over the place. Two listings for the same model can differ by tens of thousands of rupees depending on PTA approval, JV status, repairs, and wear. Many listings aren't real offers at all: placeholder prices, installment bait, and outright scams.
 
 This project scrapes OLX Pakistan, strips out the junk, enriches each listing with hardware specs, retrains a model, and deploys it, all automatically. Enter a phone's specs and condition, and it predicts an asking price in PKR plus a ±7% bargaining range.
 
 **Live predictor:** https://maaz-b.github.io/smartphone-resale-price-predictor/
+
 **Monitoring dashboard:** https://maaz-b.github.io/smartphone-resale-price-predictor/admin-monitoring
 
 ---
